@@ -14,6 +14,10 @@ public class Main {
 export default function App() {
     const [problems, setProblems] = useState([])
     const [selected, setSelected] = useState(null)
+    const [code, setCode] = useState(starterCode)
+    const [input, setInput] = useState('')
+    const [output, setOutput] = useState('')
+    const [running, setRunning] = useState(false)
     const [error, setError] = useState('')
 
     useEffect(() => {
@@ -29,13 +33,38 @@ export default function App() {
             .catch(() => setError('Could not load problems. Is the backend running?'))
     }, [])
 
+    function choose(problem) {
+        setSelected(problem)
+        setCode(starterCode)
+        setInput('')
+        setOutput('')
+    }
+
+    async function runCode() {
+        setRunning(true)
+        setOutput('Running...')
+        try {
+            const res = await fetch('/api/run', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code, input }),
+            })
+            if (!res.ok) throw new Error('Request failed')
+            const result = await res.json()
+            setOutput(result.output || '(no output)')
+        } catch {
+            setOutput('Could not run the code. Check the backend console.')
+        }
+        setRunning(false)
+    }
+
     return (
         <main>
             <h1>Code Battle Arena</h1>
             {error && <p>{error}</p>}
 
             {problems.map(p => (
-                <button key={p.id} onClick={() => setSelected(p)}>
+                <button key={p.id} disabled={running} onClick={() => choose(p)}>
                     {p.title}
                 </button>
             ))}
@@ -46,11 +75,23 @@ export default function App() {
                     <p>{selected.description}</p>
                     <Editor
                         key={selected.id}
-                        height="400px"
+                        height="350px"
                         theme="vs-dark"
                         defaultLanguage="java"
                         defaultValue={starterCode}
+                        onChange={value => setCode(value || '')}
                     />
+                    <textarea
+                        rows="3"
+                        placeholder="Input, for example: 5 7"
+                        value={input}
+                        onChange={e => setInput(e.target.value)}
+                    />
+                    <br />
+                    <button onClick={runCode} disabled={running}>
+                        {running ? 'Running...' : 'Run'}
+                    </button>
+                    <pre style={{ textAlign: 'left' }}>{output}</pre>
                 </>
             )}
         </main>
