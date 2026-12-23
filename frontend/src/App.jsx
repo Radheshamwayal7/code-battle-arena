@@ -1,29 +1,58 @@
 import { useEffect, useState } from 'react'
+import Editor from '@monaco-editor/react'
+
+const starterCode = `import java.util.Scanner;
+
+public class Main {
+    public static void main(String[] args) {
+        Scanner sc = new Scanner(System.in);
+        // write your code here
+    }
+}
+`
 
 export default function App() {
-  const [problems, setProblems] = useState([])
-  const [error, setError] = useState('')
+    const [problems, setProblems] = useState([])
+    const [selected, setSelected] = useState(null)
+    const [error, setError] = useState('')
 
-  useEffect(() => {
-    fetch('/api/problems')
-        .then(res => {
-          if (!res.ok) throw new Error('Request failed')
-          return res.json()
-        })
-        .then(setProblems)
-        .catch(() => setError('Could not load problems. Is the backend running?'))
-  }, [])
+    useEffect(() => {
+        fetch('/api/problems')
+            .then(res => {
+                if (!res.ok) throw new Error('Request failed')
+                return res.json()
+            })
+            .then(data => {
+                setProblems(data)
+                setSelected(data[0])
+            })
+            .catch(() => setError('Could not load problems. Is the backend running?'))
+    }, [])
 
-  return (
-      <main>
-        <h1>Code Battle Arena</h1>
-        {error && <p>{error}</p>}
-        {problems.map(p => (
-            <section key={p.id}>
-              <h2>{p.title} ({p.difficulty})</h2>
-              <p>{p.description}</p>
-            </section>
-        ))}
-      </main>
-  )
+    return (
+        <main>
+            <h1>Code Battle Arena</h1>
+            {error && <p>{error}</p>}
+
+            {problems.map(p => (
+                <button key={p.id} onClick={() => setSelected(p)}>
+                    {p.title}
+                </button>
+            ))}
+
+            {selected && (
+                <>
+                    <h2>{selected.title} ({selected.difficulty})</h2>
+                    <p>{selected.description}</p>
+                    <Editor
+                        key={selected.id}
+                        height="400px"
+                        theme="vs-dark"
+                        defaultLanguage="java"
+                        defaultValue={starterCode}
+                    />
+                </>
+            )}
+        </main>
+    )
 }
