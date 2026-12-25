@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.http.HttpStatus;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -12,6 +13,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class RoomController {
 
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();
+    private final SimpMessagingTemplate messaging;
+
+    public RoomController(SimpMessagingTemplate messaging) {
+        this.messaging = messaging;
+    }
 
     @PostMapping
     public Room create(@RequestBody PlayerRequest request) {
@@ -33,7 +39,9 @@ public class RoomController {
             }
             return new Room(key, room.host(), name, room.problemId());
         });
-        return found(joined);
+        Room result = found(joined);
+        messaging.convertAndSend("/topic/rooms/" + result.code(), result);
+        return result;
     }
 
     @GetMapping("/{code}")
