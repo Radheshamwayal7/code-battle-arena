@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Client } from '@stomp/stompjs'
 import App from './App.jsx'
 
 export default function Lobby() {
@@ -6,6 +7,9 @@ export default function Lobby() {
     const [code, setCode] = useState('')
     const [room, setRoom] = useState(null)
     const [error, setError] = useState('')
+
+    const roomCode = room?.code
+    const guest = room?.guest
 
     async function send(url) {
         setError('')
@@ -23,18 +27,25 @@ export default function Lobby() {
     }
 
     useEffect(() => {
-        if (!room || room.guest) return
-        const timer = setInterval(async () => {
-            const res = await fetch(`/api/rooms/${room.code}`)
-            if (res.ok) setRoom(await res.json())
-        }, 2000)
-        return () => clearInterval(timer)
-    }, [room])
+        if (!roomCode || guest) return
+        const client = new Client({
+            brokerURL: `ws://${window.location.host}/ws`,
+            onConnect: async () => {
+                client.subscribe(`/topic/rooms/${roomCode}`,
+                    msg => setRoom(JSON.parse(msg.body)))
+                // in case the rival joined while we were connecting
+                const res = await fetch(`/api/rooms/${roomCode}`)
+                if (res.ok) setRoom(await res.json())
+            },
+        })
+        client.activate()
+        return () => client.deactivate()
+    }, [roomCode, guest])
 
-    if (room?.guest) {
+    if (guest) {
         return (
             <>
-                <h2 style={{ textAlign: 'center' }}>{room.host} ⚔️ {room.guest}</h2>
+                <h2 style={{ textAlign: 'center' }}>{room.host} ⚔️ {guest}</h2>
                 <App />
             </>
         )
@@ -46,7 +57,7 @@ export default function Lobby() {
             {room ? (
                 <>
                     <p>Share this code:</p>
-                    <h2>{room.code}</h2>
+                    <h2>{roomCode}</h2>
                     <p>Waiting for your rival...</p>
                 </>
             ) : (
