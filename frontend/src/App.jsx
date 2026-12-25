@@ -57,6 +57,23 @@ export default function App() {
         }
         setRunning(false)
     }
+    async function submitCode() {
+        setRunning(true)
+        setOutput('Judging...')
+        try {
+            const res = await fetch('/api/submit', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ problemId: selected.id, code }),
+            })
+            if (!res.ok) throw new Error('Request failed')
+            const r = await res.json()
+            setOutput(`${r.passed} of ${r.total} passed\n${r.message}`)
+        } catch {
+            setOutput('Could not submit. Check the backend console.')
+        }
+        setRunning(false)
+    }
 
     return (
         <main>
@@ -90,6 +107,9 @@ export default function App() {
                     <br />
                     <button onClick={runCode} disabled={running}>
                         {running ? 'Running...' : 'Run'}
+                    </button>
+                    <button onClick={submitCode} disabled={running}>
+                        Submit
                     </button>
                     <pre style={{ textAlign: 'left' }}>{output}</pre>
                 </>
