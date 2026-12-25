@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import Editor from '@monaco-editor/react'
+import './App.css'
 
 const starterCode = `import java.util.Scanner;
 
@@ -76,44 +77,41 @@ export default function App() {
     }
 
     return (
-        <main>
-            <h1>Code Battle Arena</h1>
-            {error && <p>{error}</p>}
+        <>
+            <header>⚔️ Code Battle Arena</header>
+            <main className="layout">
+                <aside className="panel list">
+                    {error && <p>{error}</p>}
+                    {problems.map(p => (
+                        <button key={p.id} disabled={running} onClick={() => choose(p)}
+                                className={selected?.id === p.id ? 'active' : ''}>
+                            {p.title}
+                        </button>
+                    ))}
+                    {selected && (
+                        <>
+                            <h2>{selected.title}</h2>
+                            <small>{selected.difficulty}</small>
+                            <p>{selected.description}</p>
+                        </>
+                    )}
+                </aside>
 
-            {problems.map(p => (
-                <button key={p.id} disabled={running} onClick={() => choose(p)}>
-                    {p.title}
-                </button>
-            ))}
-
-            {selected && (
-                <>
-                    <h2>{selected.title} ({selected.difficulty})</h2>
-                    <p>{selected.description}</p>
-                    <Editor
-                        key={selected.id}
-                        height="350px"
-                        theme="vs-dark"
-                        defaultLanguage="java"
-                        defaultValue={starterCode}
-                        onChange={value => setCode(value || '')}
-                    />
-                    <textarea
-                        rows="3"
-                        placeholder="Input, for example: 5 7"
-                        value={input}
-                        onChange={e => setInput(e.target.value)}
-                    />
-                    <br />
-                    <button onClick={runCode} disabled={running}>
-                        {running ? 'Running...' : 'Run'}
-                    </button>
-                    <button onClick={submitCode} disabled={running}>
-                        Submit
-                    </button>
-                    <pre style={{ textAlign: 'left' }}>{output}</pre>
-                </>
-            )}
-        </main>
+                {selected && (
+                    <section className="panel">
+                        <Editor key={selected.id} height="55vh" theme="vs-dark"
+                                defaultLanguage="java" defaultValue={starterCode}
+                                onChange={value => setCode(value || '')} />
+                        <div className="actions">
+                            <button onClick={runCode} disabled={running}>▶ Run</button>
+                            <button className="submit" onClick={submitCode} disabled={running}>Submit</button>
+                        </div>
+                        <textarea rows="2" placeholder="Input for Run, for example: 5 7"
+                                  value={input} onChange={e => setInput(e.target.value)} />
+                        <pre>{output || 'Output appears here'}</pre>
+                    </section>
+                )}
+            </main>
+        </>
     )
 }
