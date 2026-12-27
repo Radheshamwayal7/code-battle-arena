@@ -43,7 +43,7 @@ export default function Lobby() {
     }, [roomCode, guest])
 
     if (guest) {
-        return <Match room={room} />
+        return <Match room={room} me={name.trim()} />
     }
 
     return (

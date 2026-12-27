@@ -12,7 +12,7 @@ public class Main {
 }
 `
 
-export default function App() {
+export default function App({ match }) {
     const [problems, setProblems] = useState([])
     const [selected, setSelected] = useState(null)
     const [code, setCode] = useState(starterCode)
@@ -29,10 +29,10 @@ export default function App() {
             })
             .then(data => {
                 setProblems(data)
-                setSelected(data[0])
+                setSelected(data.find(p => p.id === match?.problemId) || data[0])
             })
             .catch(() => setError('Could not load problems. Is the backend running?'))
-    }, [])
+    }, [match?.problemId])
 
     function choose(problem) {
         setSelected(problem)
@@ -58,20 +58,23 @@ export default function App() {
         }
         setRunning(false)
     }
+
     async function submitCode() {
         setRunning(true)
         setOutput('Judging...')
         try {
-            const res = await fetch('/api/submit', {
+            const res = await fetch(match ? `/api/rooms/${match.code}/submit` : '/api/submit', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ problemId: selected.id, code }),
+                body: JSON.stringify(match
+                    ? { player: match.player, code }
+                    : { problemId: selected.id, code }),
             })
             if (!res.ok) throw new Error('Request failed')
             const r = await res.json()
             setOutput(`${r.passed} of ${r.total} passed\n${r.message}`)
         } catch {
-            setOutput('Could not submit. Check the backend console.')
+            setOutput('Could not submit. The match may be over, or check the backend console.')
         }
         setRunning(false)
     }
@@ -82,7 +85,7 @@ export default function App() {
             <main className="layout">
                 <aside className="panel list">
                     {error && <p>{error}</p>}
-                    {problems.map(p => (
+                    {problems.filter(p => !match || p.id === match.problemId).map(p => (
                         <button key={p.id} disabled={running} onClick={() => choose(p)}
                                 className={selected?.id === p.id ? 'active' : ''}>
                             {p.title}
@@ -104,7 +107,8 @@ export default function App() {
                                 onChange={value => setCode(value || '')} />
                         <div className="actions">
                             <button onClick={runCode} disabled={running}>▶ Run</button>
-                            <button className="submit" onClick={submitCode} disabled={running}>Submit</button>
+                            <button className="submit" onClick={submitCode}
+                                    disabled={running || match?.over}>Submit</button>
                         </div>
                         <textarea rows="2" placeholder="Input for Run, for example: 5 7"
                                   value={input} onChange={e => setInput(e.target.value)} />
