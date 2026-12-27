@@ -1,5 +1,6 @@
 package com.example.backend;
 
+import java.io.IOException;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -12,11 +13,15 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/rooms")
 public class RoomController {
 
+    private static final long MATCH_MS = 10 * 60 * 1000;
+
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();
     private final SimpMessagingTemplate messaging;
+    private final SubmitController judge;
 
-    public RoomController(SimpMessagingTemplate messaging) {
+    public RoomController(SimpMessagingTemplate messaging, SubmitController judge) {
         this.messaging = messaging;
+        this.judge = judge;
     }
 
     @PostMapping
@@ -25,7 +30,7 @@ public class RoomController {
         Room room;
         do {
             String code = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
-            room = new Room(code, name, null, 1L, 0);
+            room = new Room(code, name, null, 1L, 0, null);
         } while (rooms.putIfAbsent(room.code(), room) != null);
         return room;
     }
@@ -37,11 +42,41 @@ public class RoomController {
             if (room.guest() != null) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Room is full");
             }
+            if (room.host().equalsIgnoreCase(name)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Name already taken");
+            }
             long startsAt = System.currentTimeMillis() + 4000;
-            return new Room(key, room.host(), name, room.problemId(), startsAt);
+            return new Room(key, room.host(), name, room.problemId(), startsAt, null);
         });
         Room result = found(joined);
         messaging.convertAndSend("/topic/rooms/" + result.code(), result);
+        return result;
+    }
+
+    @PostMapping("/{code}/submit")
+    public SubmitResult submit(@PathVariable String code, @RequestBody MatchSubmitRequest request)
+            throws IOException, InterruptedException {
+        Room room = get(code);
+        String player = request.player();
+        long now = System.currentTimeMillis();
+        boolean isPlayer = player != null
+                && (player.equals(room.host()) || player.equals(room.guest()));
+        if (!isPlayer || room.guest() == null || room.winner() != null
+                || now < room.startsAt() || now > room.startsAt() + MATCH_MS) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Submission not allowed");
+        }
+
+        SubmitResult result = judge.submit(new SubmitRequest(room.problemId(), request.code()));
+        String topic = "/topic/rooms/" + room.code();
+        messaging.convertAndSend(topic + "/progress",
+                new Progress(player, result.passed(), result.total()));
+
+        if (result.passed() == result.total()) {
+            Room finished = rooms.computeIfPresent(room.code(), (key, r) ->
+                    r.winner() != null ? r
+                            : new Room(key, r.host(), r.guest(), r.problemId(), r.startsAt(), player));
+            messaging.convertAndSend(topic, finished);
+        }
         return result;
     }
 
