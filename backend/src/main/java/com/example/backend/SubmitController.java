@@ -9,16 +9,19 @@ import org.springframework.web.server.ResponseStatusException;
 public class SubmitController {
 
     private final CodeRunner runner;
+    private final TestCaseRepository testCases;
 
-    public SubmitController(CodeRunner runner) {
+    public SubmitController(CodeRunner runner, TestCaseRepository testCases) {
         this.runner = runner;
+        this.testCases = testCases;
     }
 
     @PostMapping("/api/submit")
     public SubmitResult submit(@RequestBody SubmitRequest request) throws IOException, InterruptedException {
-        var tests = request.problemId() == null ? null : TestCases.ALL.get(request.problemId());
+        var tests = request.problemId() == null ? null
+                : testCases.findByProblemIdOrderById(request.problemId());
         String code = request.code();
-        if (tests == null || code == null || code.length() > 20_000) {
+        if (tests == null || tests.isEmpty() || code == null || code.length() > 20_000) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid submission");
         }
 
