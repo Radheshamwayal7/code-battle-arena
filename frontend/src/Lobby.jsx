@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Client } from '@stomp/stompjs'
-import App from './App.jsx'
+import Match from './Match.jsx'
 
 export default function Lobby() {
     const [name, setName] = useState('')
@@ -43,12 +43,7 @@ export default function Lobby() {
     }, [roomCode, guest])
 
     if (guest) {
-        return (
-            <>
-                <h2 style={{ textAlign: 'center' }}>{room.host} ⚔️ {guest}</h2>
-                <App />
-            </>
-        )
+        return <Match room={room} />
     }
 
     return (
