@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import java.util.concurrent.ThreadLocalRandom;
 
 @RestController
 @RequestMapping("/api/rooms")
@@ -19,18 +20,24 @@ public class RoomController {
     private final SimpMessagingTemplate messaging;
     private final SubmitController judge;
 
-    public RoomController(SimpMessagingTemplate messaging, SubmitController judge) {
+    private final ProblemRepository problems;
+
+    public RoomController(SimpMessagingTemplate messaging, SubmitController judge,
+                          ProblemRepository problems) {
         this.messaging = messaging;
         this.judge = judge;
+        this.problems = problems;
     }
 
     @PostMapping
     public Room create(@RequestBody PlayerRequest request) {
         String name = check(request.name());
+        var all = problems.findAll();
+        Long problemId = all.get(ThreadLocalRandom.current().nextInt(all.size())).getId();
         Room room;
         do {
             String code = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
-            room = new Room(code, name, null, 1L, 0, null);
+            room = new Room(code, name, null, problemId, 0, null);
         } while (rooms.putIfAbsent(room.code(), room) != null);
         return room;
     }
