@@ -25,7 +25,7 @@ public class RoomController {
         Room room;
         do {
             String code = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
-            room = new Room(code, name, null, 1L);
+            room = new Room(code, name, null, 1L, 0);
         } while (rooms.putIfAbsent(room.code(), room) != null);
         return room;
     }
@@ -37,7 +37,8 @@ public class RoomController {
             if (room.guest() != null) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Room is full");
             }
-            return new Room(key, room.host(), name, room.problemId());
+            long startsAt = System.currentTimeMillis() + 4000;
+            return new Room(key, room.host(), name, room.problemId(), startsAt);
         });
         Room result = found(joined);
         messaging.convertAndSend("/topic/rooms/" + result.code(), result);
