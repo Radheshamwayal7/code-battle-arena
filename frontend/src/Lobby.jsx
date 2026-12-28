@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Client } from '@stomp/stompjs'
 import Match from './Match.jsx'
+import Leaderboard from './Leaderboard.jsx'
 
 export default function Lobby() {
     const [name, setName] = useState('')
@@ -64,6 +65,7 @@ export default function Lobby() {
                            onChange={e => setCode(e.target.value.trim())} />
                     <p><button disabled={!code} onClick={() => send(`/api/rooms/${code}/join`)}>Join Room</button></p>
                     {error && <p>{error}</p>}
+                    <Leaderboard />
                 </>
             )}
         </div>
