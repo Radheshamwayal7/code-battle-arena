@@ -4,11 +4,12 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.http.HttpStatus;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
-import java.util.concurrent.ThreadLocalRandom;
 
 @RestController
 @RequestMapping("/api/rooms")
@@ -19,14 +20,15 @@ public class RoomController {
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();
     private final SimpMessagingTemplate messaging;
     private final SubmitController judge;
-
     private final ProblemRepository problems;
+    private final MatchRecordRepository matches;
 
     public RoomController(SimpMessagingTemplate messaging, SubmitController judge,
-                          ProblemRepository problems) {
+                          ProblemRepository problems, MatchRecordRepository matches) {
         this.messaging = messaging;
         this.judge = judge;
         this.problems = problems;
+        this.matches = matches;
     }
 
     @PostMapping
@@ -79,10 +81,14 @@ public class RoomController {
                 new Progress(player, result.passed(), result.total()));
 
         if (result.passed() == result.total()) {
-            Room finished = rooms.computeIfPresent(room.code(), (key, r) ->
-                    r.winner() != null ? r
-                            : new Room(key, r.host(), r.guest(), r.problemId(), r.startsAt(), player));
+            var firstWin = new AtomicBoolean();
+            Room finished = rooms.computeIfPresent(room.code(), (key, r) -> {
+                if (r.winner() != null) return r;
+                firstWin.set(true);
+                return new Room(key, r.host(), r.guest(), r.problemId(), r.startsAt(), player);
+            });
             messaging.convertAndSend(topic, finished);
+            if (firstWin.get()) matches.save(new MatchRecord(finished));
         }
         return result;
     }
