@@ -7,7 +7,7 @@ const starterCode = `import java.util.Scanner;
 public class Main {
     public static void main(String[] args) {
         Scanner sc = new Scanner(System.in);
-        // write your code here
+        // write your solution here
     }
 }
 `
@@ -22,16 +22,21 @@ export default function App({ match }) {
     const [error, setError] = useState('')
 
     useEffect(() => {
+        let active = true
         fetch('/api/problems')
             .then(res => {
                 if (!res.ok) throw new Error('Request failed')
                 return res.json()
             })
             .then(data => {
+                if (!active) return
+                const problem = data.find(item => item.id === match?.problemId) || (!match ? data[0] : null)
                 setProblems(data)
-                setSelected(data.find(p => p.id === match?.problemId) || data[0])
+                setSelected(problem || null)
+                if (match && !problem) setError('The problem for this match is no longer available.')
             })
-            .catch(() => setError('Could not load problems. Is the backend running?'))
+            .catch(() => active && setError('Could not load problems. Check the backend connection.'))
+        return () => { active = false }
     }, [match?.problemId])
 
     function choose(problem) {
@@ -42,53 +47,57 @@ export default function App({ match }) {
     }
 
     async function runCode() {
+        if (!code.trim()) return
         setRunning(true)
-        setOutput('Running...')
+        setOutput('Running…')
         try {
             const res = await fetch('/api/run', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ code, input }),
             })
-            if (!res.ok) throw new Error('Request failed')
-            const result = await res.json()
+            const result = await res.json().catch(() => ({}))
+            if (!res.ok) throw new Error(result.detail || result.message || 'Run request failed')
             setOutput(result.output || '(no output)')
-        } catch {
-            setOutput('Could not run the code. Check the backend console.')
+        } catch (err) {
+            setOutput(err.message || 'Could not run the code.')
+        } finally {
+            setRunning(false)
         }
-        setRunning(false)
     }
 
     async function submitCode() {
+        if (!selected || !code.trim() || running || match?.over) return
         setRunning(true)
-        setOutput('Judging...')
+        setOutput('Judging submission…')
         try {
             const res = await fetch(match ? `/api/rooms/${match.code}/submit` : '/api/submit', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(match
-                    ? { player: match.player, code }
+                    ? { playerToken: match.playerToken, code }
                     : { problemId: selected.id, code }),
             })
-            if (!res.ok) throw new Error('Request failed')
-            const r = await res.json()
-            setOutput(`${r.passed} of ${r.total} passed\n${r.message}`)
-        } catch {
-            setOutput('Could not submit. The match may be over, or check the backend console.')
+            const result = await res.json().catch(() => ({}))
+            if (!res.ok) throw new Error(result.detail || result.message || 'Submission was rejected')
+            setOutput(`${result.passed} of ${result.total} tests passed\n${result.message}`)
+        } catch (err) {
+            setOutput(err.message || 'Could not submit your solution.')
+        } finally {
+            setRunning(false)
         }
-        setRunning(false)
     }
 
     return (
         <>
-            <header>⚔️ Code Battle Arena</header>
+            <header>Code Battle Arena</header>
             <main className="layout">
                 <aside className="panel list">
-                    {error && <p>{error}</p>}
-                    {problems.filter(p => !match || p.id === match.problemId).map(p => (
-                        <button key={p.id} disabled={running} onClick={() => choose(p)}
-                                className={selected?.id === p.id ? 'active' : ''}>
-                            {p.title}
+                    {error && <p role="alert" className="error-text">{error}</p>}
+                    {problems.filter(problem => !match || problem.id === match.problemId).map(problem => (
+                        <button key={problem.id} disabled={running} onClick={() => choose(problem)}
+                            className={selected?.id === problem.id ? 'active' : ''}>
+                            {problem.title}
                         </button>
                     ))}
                     {selected && (
@@ -101,18 +110,25 @@ export default function App({ match }) {
                 </aside>
 
                 {selected && (
-                    <section className="panel">
-                        <Editor key={selected.id} height="55vh" theme="vs-dark"
-                                defaultLanguage="java" defaultValue={starterCode}
-                                onChange={value => setCode(value || '')} />
+                    <section className="panel editor-panel">
+                        <Editor height="55vh" theme="vs-dark" language="java"
+                            value={code} onChange={value => setCode(value ?? '')}
+                            options={{
+                                minimap: { enabled: false },
+                                fontSize: 14,
+                                automaticLayout: true,
+                                scrollBeyondLastLine: false,
+                                tabSize: 4,
+                            }} />
                         <div className="actions">
-                            <button onClick={runCode} disabled={running}>▶ Run</button>
+                            <button onClick={runCode} disabled={running}>Run code</button>
                             <button className="submit" onClick={submitCode}
-                                    disabled={running || match?.over}>Submit</button>
+                                disabled={running || match?.over}>Submit solution</button>
                         </div>
-                        <textarea rows="2" placeholder="Input for Run, for example: 5 7"
-                                  value={input} onChange={e => setInput(e.target.value)} />
-                        <pre>{output || 'Output appears here'}</pre>
+                        <label className="input-label" htmlFor="program-input">Standard input (Run only)</label>
+                        <textarea id="program-input" rows="2" placeholder="Enter program input"
+                            value={input} onChange={event => setInput(event.target.value)} />
+                        <pre aria-live="polite">{output || 'Program output and judge results appear here.'}</pre>
                     </section>
                 )}
             </main>

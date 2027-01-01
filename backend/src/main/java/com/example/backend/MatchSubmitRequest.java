@@ -1,4 +1,4 @@
 package com.example.backend;
 
-public record MatchSubmitRequest(String player, String code) {
+public record MatchSubmitRequest(String playerToken, String code) {
 }

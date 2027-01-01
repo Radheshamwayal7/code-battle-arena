@@ -13,6 +13,6 @@ public interface MatchRecordRepository extends JpaRepository<MatchRecord, Long> 
     }
 
     @Query("select m.winner as name, count(m) as wins from MatchRecord m "
-            + "group by m.winner order by count(m) desc")
+            + "where m.winner <> 'DRAW' group by m.winner order by count(m) desc")
     List<Score> top(Pageable page);
 }

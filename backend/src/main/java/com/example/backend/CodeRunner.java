@@ -18,11 +18,19 @@ public class CodeRunner {
         if (!slots.tryAcquire()) {
             return new RunResult("Server is busy. Try again.", -1);
         }
+
         String name = "runner-" + UUID.randomUUID();
         Path dir = null;
         try {
             dir = Files.createTempDirectory("battle");
-            Files.writeString(dir.resolve("Main.java"), code);
+            Path source = dir.resolve("Main.java");
+            Files.writeString(source, code);
+
+            // The container runs as an unprivileged UID. Make only this temporary
+            // source directory readable so that UID can compile the submitted file.
+            dir.toFile().setReadable(true, false);
+            dir.toFile().setExecutable(true, false);
+            source.toFile().setReadable(true, false);
 
             Process process = new ProcessBuilder(
                     "docker", "run", "--rm", "-i", "--name", name,
@@ -33,47 +41,61 @@ public class CodeRunner {
                     "--user", "65534:65534", "--log-driver", "none",
                     "-v", dir.toAbsolutePath() + ":/code:ro",
                     "eclipse-temurin:25-jdk",
-                    "timeout", "10", "sh", "-c", "javac -d /tmp /code/Main.java && java -cp /tmp Main")
+                    "timeout", "10", "sh", "-c",
+                    "javac -d /tmp /code/Main.java && java -cp /tmp Main")
                     .redirectErrorStream(true)
                     .start();
 
             var output = new ByteArrayOutputStream();
             Thread reader = Thread.ofVirtual().start(() -> {
-                try (InputStream in = process.getInputStream()) {
+                try (InputStream stream = process.getInputStream()) {
                     byte[] buffer = new byte[1024];
-                    int n;
-                    while ((n = in.read(buffer)) != -1) {
-                        int room = MAX_OUTPUT - output.size();
-                        if (room > 0) output.write(buffer, 0, Math.min(n, room));
+                    int count;
+                    while ((count = stream.read(buffer)) != -1) {
+                        int remaining = MAX_OUTPUT - output.size();
+                        if (remaining > 0) {
+                            output.write(buffer, 0, Math.min(count, remaining));
+                        }
                     }
                 } catch (IOException ignored) {
+                    // The process may close its stream during timeout cleanup.
                 }
             });
 
             try (OutputStream stdin = process.getOutputStream()) {
-                stdin.write(input.getBytes(StandardCharsets.UTF_8));
+                stdin.write((input == null ? "" : input).getBytes(StandardCharsets.UTF_8));
             } catch (IOException ignored) {
-                // the program ended before reading its input
+                // The program may finish without consuming standard input.
             }
 
             if (!process.waitFor(20, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
                 return new RunResult("Time limit exceeded", 124);
             }
+
             reader.join(1000);
-            int exit = process.exitValue();
-            String text = exit == 124 ? "Time limit exceeded" : output.toString(StandardCharsets.UTF_8);
-            return new RunResult(text, exit);
+            int exitCode = process.exitValue();
+            String result = exitCode == 124
+                    ? "Time limit exceeded"
+                    : output.toString(StandardCharsets.UTF_8);
+            return new RunResult(result, exitCode);
         } finally {
-            new ProcessBuilder("docker", "rm", "-f", name)
-                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
-                    .start().waitFor();
-            if (dir != null) {
-                Files.deleteIfExists(dir.resolve("Main.java"));
-                Files.deleteIfExists(dir);
+            try {
+                Process cleanup = new ProcessBuilder("docker", "rm", "-f", name)
+                        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                        .redirectError(ProcessBuilder.Redirect.DISCARD)
+                        .start();
+                cleanup.waitFor(3, TimeUnit.SECONDS);
+                if (cleanup.isAlive()) cleanup.destroyForcibly();
+            } catch (IOException ignored) {
+                // The container may already have been removed by Docker.
+            } finally {
+                if (dir != null) {
+                    Files.deleteIfExists(dir.resolve("Main.java"));
+                    Files.deleteIfExists(dir);
+                }
+                slots.release();
             }
-            slots.release();
         }
     }
 }
