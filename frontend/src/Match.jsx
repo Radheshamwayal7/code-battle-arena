@@ -1,13 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Client } from '@stomp/stompjs'
 import App from './App.jsx'
+import { apiUrl, websocketUrl } from './api.js'
 
 const MATCH_MS = 10 * 60 * 1000
-
-function socketUrl() {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    return `${protocol}//${window.location.host}/ws`
-}
 
 export default function Match({ room, me, playerToken, onLeave }) {
     const [now, setNow] = useState(Date.now())
@@ -24,18 +20,18 @@ export default function Match({ room, me, playerToken, onLeave }) {
 
     useEffect(() => {
         const client = new Client({
-            brokerURL: socketUrl(),
+            brokerURL: websocketUrl(),
             reconnectDelay: 3000,
             heartbeatIncoming: 10000,
             heartbeatOutgoing: 10000,
             onConnect: async () => {
                 setConnection('connected')
-                client.subscribe(`/topic/rooms/${room.code}`, msg => setSnapshot(JSON.parse(msg.body)))
-                client.subscribe(`/topic/rooms/${room.code}/progress`, msg => {
-                    const progress = JSON.parse(msg.body)
+                client.subscribe(`/topic/rooms/${room.code}`, message => setSnapshot(JSON.parse(message.body)))
+                client.subscribe(`/topic/rooms/${room.code}/progress`, message => {
+                    const progress = JSON.parse(message.body)
                     if (progress.player !== me) setRival(progress)
                 })
-                const res = await fetch(`/api/rooms/${room.code}`)
+                const res = await fetch(apiUrl(`/api/rooms/${room.code}`))
                 if (res.ok) setSnapshot(await res.json())
             },
             onWebSocketClose: () => setConnection('reconnecting'),

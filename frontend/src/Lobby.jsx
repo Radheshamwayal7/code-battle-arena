@@ -2,13 +2,9 @@ import { useEffect, useState } from 'react'
 import { Client } from '@stomp/stompjs'
 import Match from './Match.jsx'
 import Leaderboard from './Leaderboard.jsx'
+import { apiUrl, websocketUrl } from './api.js'
 
 const SESSION_KEY = 'code-battle-arena-seat'
-
-function socketUrl() {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    return `${protocol}//${window.location.host}/ws`
-}
 
 export default function Lobby() {
     const [name, setName] = useState('')
@@ -25,9 +21,9 @@ export default function Lobby() {
     const [busy, setBusy] = useState(false)
 
     useEffect(() => {
-        if (!session?.code || !session?.playerToken) return
+        if (!session?.code || !session?.playerToken) return undefined
         let active = true
-        fetch(`/api/rooms/${session.code}`)
+        fetch(apiUrl(`/api/rooms/${session.code}`))
             .then(res => {
                 if (!res.ok) throw new Error('Room not found')
                 return res.json()
@@ -48,21 +44,25 @@ export default function Lobby() {
     const guest = room?.guest
 
     useEffect(() => {
-        if (!roomCode || !session?.playerToken) return
+        if (!roomCode || !session?.playerToken) return undefined
         const client = new Client({
-            brokerURL: socketUrl(),
+            brokerURL: websocketUrl(),
             reconnectDelay: 3000,
             heartbeatIncoming: 10000,
             heartbeatOutgoing: 10000,
             onConnect: async () => {
-                client.subscribe(`/topic/rooms/${roomCode}`, msg => {
-                    const snapshot = JSON.parse(msg.body)
-                    setRoom(current => current ? { ...snapshot, player: current.player, playerToken: current.playerToken } : current)
+                client.subscribe(`/topic/rooms/${roomCode}`, message => {
+                    const snapshot = JSON.parse(message.body)
+                    setRoom(current => current
+                        ? { ...snapshot, player: current.player, playerToken: current.playerToken }
+                        : current)
                 })
-                const res = await fetch(`/api/rooms/${roomCode}`)
+                const res = await fetch(apiUrl(`/api/rooms/${roomCode}`))
                 if (res.ok) {
                     const snapshot = await res.json()
-                    setRoom(current => current ? { ...snapshot, player: current.player, playerToken: current.playerToken } : current)
+                    setRoom(current => current
+                        ? { ...snapshot, player: current.player, playerToken: current.playerToken }
+                        : current)
                 }
             },
             onStompError: () => setError('Live connection issue. Reconnecting…'),
@@ -72,7 +72,7 @@ export default function Lobby() {
         return () => { client.deactivate() }
     }, [roomCode, session?.playerToken])
 
-    async function enter(url) {
+    async function enter(path) {
         if (!name.trim()) {
             setError('Enter your display name first.')
             return
@@ -80,7 +80,7 @@ export default function Lobby() {
         setBusy(true)
         setError('')
         try {
-            const res = await fetch(url, {
+            const res = await fetch(apiUrl(path), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name: name.trim() }),
@@ -124,11 +124,12 @@ export default function Lobby() {
             ) : (
                 <>
                     <input placeholder="Your display name" maxLength="20" value={name}
-                        onChange={e => setName(e.target.value)} />
-                    <p><button disabled={busy} onClick={() => enter('/api/rooms')}>Create 1v1 room</button></p>
+                        onChange={event => setName(event.target.value)} />
+                    <p><button disabled={busy || !name.trim()} onClick={() => enter('/api/rooms')}>Create 1v1 room</button></p>
                     <input placeholder="Room code" maxLength="6" value={code}
-                        onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))} />
-                    <p><button disabled={busy || code.length !== 6} onClick={() => enter(`/api/rooms/${code}/join`)}>Join room</button></p>
+                        onChange={event => setCode(event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))} />
+                    <p><button disabled={busy || !name.trim() || code.length !== 6}
+                        onClick={() => enter(`/api/rooms/${code}/join`)}>Join room</button></p>
                     <Leaderboard />
                 </>
             )}

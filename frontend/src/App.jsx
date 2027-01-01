@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import Editor from '@monaco-editor/react'
+import { apiUrl } from './api.js'
 import './App.css'
 
 const starterCode = `import java.util.Scanner;
@@ -23,7 +24,7 @@ export default function App({ match }) {
 
     useEffect(() => {
         let active = true
-        fetch('/api/problems')
+        fetch(apiUrl('/api/problems'))
             .then(res => {
                 if (!res.ok) throw new Error('Request failed')
                 return res.json()
@@ -51,7 +52,7 @@ export default function App({ match }) {
         setRunning(true)
         setOutput('Running…')
         try {
-            const res = await fetch('/api/run', {
+            const res = await fetch(apiUrl('/api/run'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ code, input }),
@@ -71,7 +72,8 @@ export default function App({ match }) {
         setRunning(true)
         setOutput('Judging submission…')
         try {
-            const res = await fetch(match ? `/api/rooms/${match.code}/submit` : '/api/submit', {
+            const path = match ? `/api/rooms/${match.code}/submit` : '/api/submit'
+            const res = await fetch(apiUrl(path), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(match
